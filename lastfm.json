@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-29T03:59:12.517Z",
+  "updatedAt": "2026-11-29T13:11:21.865Z",
   "tracks": [
     {
       "artist": {
@@ -334,19 +334,19 @@
       "image": [
         {
           "size": "small",
-          "#text": "https://lastfm-img.freetls.fastly.net/i/u/34s/8a071c4b073625018de5f0ac58727511.png"
+          "#text": "https://lastfm-img.freetls.fastly.net/i/u/34s/f5afd8fe052b452c999b657664cae99f.png"
         },
         {
           "size": "medium",
-          "#text": "https://lastfm-img.freetls.fastly.net/i/u/64s/8a071c4b073625018de5f0ac58727511.png"
+          "#text": "https://lastfm-img.freetls.fastly.net/i/u/64s/f5afd8fe052b452c999b657664cae99f.png"
         },
         {
           "size": "large",
-          "#text": "https://lastfm-img.freetls.fastly.net/i/u/174s/8a071c4b073625018de5f0ac58727511.png"
+          "#text": "https://lastfm-img.freetls.fastly.net/i/u/174s/f5afd8fe052b452c999b657664cae99f.png"
         },
         {
           "size": "extralarge",
-          "#text": "https://lastfm-img.freetls.fastly.net/i/u/300x300/8a071c4b073625018de5f0ac58727511.png"
+          "#text": "https://lastfm-img.freetls.fastly.net/i/u/300x300/f5afd8fe052b452c999b657664cae99f.png"
         }
       ],
       "mbid": "dfcfa7b5-1d58-4802-8752-69a28b688092",
