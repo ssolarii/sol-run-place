@@ -73,7 +73,6 @@
   .track{font-weight:900;font-size:clamp(1.1rem,5vw,1.4rem);text-transform:uppercase;line-height:1.05;max-width:60vw}
   .now-playing[data-state="now"] .eyebrow{color:var(--green);font-style:normal;font-weight:700}
   .now-playing[data-state="now"] .eyebrow::before{content:"";display:inline-block;width:6px;height:6px;margin-right:.4rem;border-radius:50%;background:var(--green);vertical-align:middle}
-  .scrobble-time{font-size:.75rem;color:var(--dim);margin-top:.25rem}
   .artist{font-size:.95rem;color:var(--dim);margin-top:.1rem}
   .private{display:inline-flex;align-items:center;min-height:44px;margin-top:.3rem;font-size:.85rem;color:var(--dim);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.private:hover,.private:focus-visible{color:var(--white)}
 
@@ -141,7 +140,6 @@
         <p class="eyebrow" id="np-label">Loading…</p>
         <p class="track" id="np-track"></p>
         <p class="artist" id="np-artist"></p>
-        <p class="scrobble-time" id="np-time"></p>
       </div>
       <div class="meta">
         <a class="private" id="private-link" href="./world-draft/#private-title">say something private</a>
@@ -177,7 +175,6 @@
     discordDot:    document.getElementById("discord-dot"),
     discordStatus: document.getElementById("discord-status-text"),
     nowPlaying:    document.getElementById("now-playing"),
-    npTime:        document.getElementById("np-time"),
     npLabel:       document.getElementById("np-label"),
     npTrack:       document.getElementById("np-track"),
     npArtist:      document.getElementById("np-artist"),
@@ -199,7 +196,11 @@
     if(!response.ok)throw new Error("Recent tracks are not available yet");
     const data=await response.json();
     lastFmUpdatedAt = Date.parse(data.updatedAt) || 0;
-    return Array.isArray(data.tracks)?data.tracks:[];
+    const tracks=Array.isArray(data.tracks)?data.tracks:[];
+    if(data.source==="spotify" || Date.now()-lastFmUpdatedAt>86400000){
+      return tracks.filter(track=>track.source==="spotify" || Number(track.date?.uts)*1000>Date.now()-86400000);
+    }
+    return tracks;
   }
 
   function formatTrackTime(track){
@@ -218,7 +219,6 @@
       els.npLabel.textContent="Listening now";
       els.npTrack.textContent=lanyardMusic.song;
       els.npArtist.textContent=lanyardMusic.artist;
-      els.npTime.textContent="Spotify · live via Lanyard";
       return;
     }
     const reportedNow=tracks.find(track=>track["@attr"]&&track["@attr"].nowplaying==="true");
@@ -227,13 +227,9 @@
     const scrobbling=reportedNow&&fresh;
     const current=scrobbling?reportedNow:latest||reportedNow;
     els.nowPlaying.dataset.state=scrobbling?"now":"last";
-    els.npLabel.textContent=scrobbling?"Now scrobbling":latest?"Last scrobble":reportedNow?"Last observed track":"No recent scrobbles";
+    els.npLabel.textContent=scrobbling?"Now scrobbling":latest?(latest.source==="spotify"?"Last observed track":"Last scrobble"):reportedNow?"Last observed track":"Nothing playing";
     els.npTrack.textContent=current&&current.name||"";
     els.npArtist.textContent=current&&current.artist&&(current.artist["#text"]||current.artist.name)||"";
-    els.npTime.textContent=scrobbling
-      ? "Last.fm · checked "+new Intl.DateTimeFormat(undefined,{timeStyle:"short"}).format(new Date(lastFmUpdatedAt))
-      : latest?"Last.fm · "+formatTrackTime(latest)
-      : lastFmUpdatedAt?"Last.fm · checked "+new Intl.DateTimeFormat(undefined,{timeStyle:"short"}).format(new Date(lastFmUpdatedAt)):"";
   }
 
   function createTrackItem(track){
@@ -241,7 +237,7 @@
     const link=document.createElement("a");
     try{
       const url=new URL(track.url);
-      link.href=url.hostname==="last.fm"||url.hostname.endsWith(".last.fm")?url.href:"https://www.last.fm/user/saltsaltsalty";
+      link.href=url.origin==="https://open.spotify.com"||url.hostname==="last.fm"||url.hostname.endsWith(".last.fm")?url.href:"https://www.last.fm/user/saltsaltsalty";
     }catch{link.href="https://www.last.fm/user/saltsaltsalty";}
     link.target="_blank";link.rel="noopener";
     const title=document.createElement("div");title.className="recent-track";title.textContent=track.name||"Untitled track";
@@ -252,13 +248,18 @@
     return item;
   }
 
-  let recentTracks=[];
+  let recentTracks=[], observedTrack=null;
+  function mergeObserved(){
+    if(observedTrack && Number(observedTrack.date.uts)>Number(recentTracks[0]?.date?.uts||0)){
+      recentTracks=[observedTrack,...recentTracks].slice(0,10);
+    }
+  }
   let lastFmUpdatedAt=0;
   let lanyardMusic=null, presenceAvailable=false;
   function showRecentTracks(){
     els.recentList.replaceChildren();
     const played=recentTracks.filter(track=>!(track["@attr"]&&track["@attr"].nowplaying==="true"));
-    if(!played.length){els.recentMessage.hidden=false;els.recentMessage.textContent="No recent scrobbles yet.";return;}
+    if(!played.length){els.recentMessage.hidden=false;els.recentMessage.textContent="Recent tracks unavailable. Check Last.fm below.";return;}
     els.recentMessage.hidden=true;
     played.forEach(track=>els.recentList.append(createTrackItem(track)));
   }
@@ -278,6 +279,7 @@
   async function updateLastFm(){
     try{
       recentTracks=await getRecentTracks();
+      mergeObserved();
       renderCurrentTrack(recentTracks);
       if(!els.recentOverlay.hidden)showRecentTracks();
     }catch(error){
@@ -299,7 +301,17 @@
     presenceAvailable=true;
     setDiscordStatus(data.discord_status);
     const spotify=data.listening_to_spotify && data.spotify;
+    if(lanyardMusic && (!spotify || spotify.track_id!==lanyardMusic.id)){
+      const {song,artist,id,start}=lanyardMusic;
+      if(id && start && start>Number(recentTracks[0]?.date?.uts||0)*1000+999){
+        observedTrack={name:song,artist:{"#text":artist},source:"spotify",
+          url:"https://open.spotify.com/track/"+id,date:{uts:String(Math.floor(start/1000))}};
+        mergeObserved();
+        if(!els.recentOverlay.hidden)showRecentTracks();
+      }
+    }
     lanyardMusic=spotify && spotify.song ? {
+      id:spotify.track_id,start:Number(spotify.timestamps?.start),
       song:spotify.song,
       artist:spotify.artist||"",
       end:Number(spotify.timestamps && spotify.timestamps.end)||0
